@@ -16,7 +16,7 @@ export default function TestPage() {
             Back to Home
           </Button>
         </Link>
-        <h1 className="text-3xl font-bold">API Authentication Test</h1>
+        <h1 className="text-3xl font-bold">Supabase Authentication Test</h1>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
@@ -33,21 +33,21 @@ export default function TestPage() {
               <h4 className="font-medium">Required Environment Variables:</h4>
               <div className="text-sm space-y-1">
                 <div className="flex justify-between">
-                  <span>API_KEY:</span>
-                  <span className={process.env.API_KEY ? "text-green-600" : "text-red-600"}>
-                    {process.env.API_KEY ? "✅ Set" : "❌ Missing"}
+                  <span>NEXT_PUBLIC_SUPABASE_URL:</span>
+                  <span className={process.env.NEXT_PUBLIC_SUPABASE_URL ? "text-green-600" : "text-red-600"}>
+                    {process.env.NEXT_PUBLIC_SUPABASE_URL ? "✅ Set" : "❌ Missing"}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>NEXT_PUBLIC_API_KEY:</span>
-                  <span className={process.env.NEXT_PUBLIC_API_KEY ? "text-green-600" : "text-red-600"}>
-                    {process.env.NEXT_PUBLIC_API_KEY ? "✅ Set" : "❌ Missing"}
+                  <span>NEXT_PUBLIC_SUPABASE_ANON_KEY:</span>
+                  <span className={process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ? "text-green-600" : "text-red-600"}>
+                    {process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ? "✅ Set" : "❌ Missing"}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>JWT_SECRET:</span>
-                  <span className={process.env.JWT_SECRET ? "text-green-600" : "text-red-600"}>
-                    {process.env.JWT_SECRET ? "✅ Set" : "❌ Missing"}
+                  <span>NEXT_PUBLIC_API_URL:</span>
+                  <span className={process.env.NEXT_PUBLIC_API_URL ? "text-green-600" : "text-red-600"}>
+                    {process.env.NEXT_PUBLIC_API_URL ? "✅ Set" : "❌ Missing"}
                   </span>
                 </div>
               </div>
@@ -62,19 +62,19 @@ export default function TestPage() {
                 </div>
                 <div className="flex justify-between">
                   <span>Invoices:</span>
-                  <span className="text-orange-600">Protected</span>
+                  <span className="text-orange-600">Protected (JWT)</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Process Invoice:</span>
-                  <span className="text-orange-600">Protected</span>
+                  <span className="text-orange-600">Protected (JWT)</span>
                 </div>
               </div>
             </div>
 
             <div className="text-xs text-gray-500">
               <p>• Public routes don't require authentication</p>
-              <p>• Protected routes require API key or JWT token</p>
-              <p>• Use the test buttons above to verify authentication</p>
+              <p>• Protected routes require Supabase JWT token</p>
+              <p>• Sign in to test authenticated endpoints</p>
             </div>
           </CardContent>
         </Card>
@@ -93,32 +93,45 @@ export default function TestPage() {
                 Create a <code className="bg-gray-100 px-1 py-0.5 rounded">.env.local</code> file in your frontend directory:
               </p>
               <pre className="bg-gray-100 p-3 rounded text-xs overflow-x-auto">
-{`# API Key for server-side authentication
-API_KEY=your-secret-api-key-here
+{`# Supabase Configuration
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 
-# API Key for frontend API client
-NEXT_PUBLIC_API_KEY=your-secret-api-key-here
-
-# JWT Secret for token-based auth
-JWT_SECRET=your-jwt-secret-here`}
+# n8n API URL for invoice processing
+NEXT_PUBLIC_API_URL=your_n8n_webhook_url`}
               </pre>
             </div>
 
             <div>
               <h4 className="font-medium mb-2">2. Test Authentication</h4>
               <p className="text-sm text-gray-600">
-                Use the "Test Protected Route" button above to verify that your API key is working correctly.
-                If successful, you should see a message showing the number of invoices found.
+                Sign up or sign in with your email and password. Once authenticated, you can test protected routes
+                and access your personal invoices.
               </p>
             </div>
 
             <div>
-              <h4 className="font-medium mb-2">3. Troubleshooting</h4>
+              <h4 className="font-medium mb-2">3. Database Setup</h4>
+              <p className="text-sm text-gray-600 mb-2">
+                Make sure to enable Row Level Security (RLS) in your Supabase project:
+              </p>
+              <pre className="bg-gray-100 p-3 rounded text-xs overflow-x-auto">
+{`-- Enable RLS on invoices table
+ALTER TABLE invoices_md ENABLE ROW LEVEL SECURITY;
+
+-- Policy for authenticated users
+CREATE POLICY "Users can only see their own invoices" ON invoices_md
+  FOR ALL USING (auth.uid() = user_id);`}
+              </pre>
+            </div>
+
+            <div>
+              <h4 className="font-medium mb-2">4. Troubleshooting</h4>
               <ul className="text-sm text-gray-600 space-y-1">
-                <li>• Make sure your environment variables are set correctly</li>
-                <li>• Restart your development server after changing environment variables</li>
+                <li>• Make sure your Supabase project is configured correctly</li>
+                <li>• Verify that RLS policies are enabled on your database tables</li>
                 <li>• Check the browser console for any error messages</li>
-                <li>• Verify that your API routes are running and accessible</li>
+                <li>• Restart your development server after changing environment variables</li>
               </ul>
             </div>
           </div>

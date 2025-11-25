@@ -1,21 +1,25 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-import { isAuthenticated } from './lib/auth'
+import { authenticateRequest } from './lib/auth'
 
-// Define which routes need protection
-const protectedRoutes = [
+// Define which API routes need protection
+const protectedApiRoutes = [
   '/api/process-invoice',
   '/api/invoices',
-  // Add more protected routes here
 ]
 
 // Define which routes are public (no protection needed)
 const publicRoutes = [
   '/api/health',
-  // Add more public routes here
+  '/auth/login',
+  '/auth/signup',
+  '/auth',
+  '/login',
+  '/register',
+  '/test',
 ]
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
   // Skip middleware for public routes
@@ -23,19 +27,32 @@ export function middleware(request: NextRequest) {
     return NextResponse.next()
   }
 
-  // Check if the route needs protection
-  const needsProtection = protectedRoutes.some(route => pathname.startsWith(route))
+  // Only protect API routes with server-side authentication
+  // Let client-side handle frontend route protection
+  if (pathname.startsWith('/api')) {
+    const needsProtection = protectedApiRoutes.some(route => pathname.startsWith(route))
+    
+    if (needsProtection) {
+      const authResult = await authenticateRequest(request)
+      
+      if (!authResult.isAuthenticated) {
+        return NextResponse.json(
+          { 
+            error: 'Unauthorized',
+            message: authResult.error || 'Authentication required'
+          },
+          { status: 401 }
+        )
+      }
 
-  if (needsProtection) {
-    // Check authentication
-    if (!isAuthenticated(request)) {
-      return NextResponse.json(
-        { 
-          error: 'Unauthorized',
-          message: 'API key or JWT token required'
-        },
-        { status: 401 }
-      )
+      // Add user context to headers for API routes
+      const response = NextResponse.next()
+      if (authResult.user) {
+        response.headers.set('x-user-id', authResult.user.id)
+        response.headers.set('x-user-email', authResult.user.email || '')
+      }
+      
+      return response
     }
   }
 
@@ -45,13 +62,7 @@ export function middleware(request: NextRequest) {
 // Configure which routes this middleware runs on
 export const config = {
   matcher: [
-    /*
-     * Match all request paths except for the ones starting with:
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico (favicon file)
-     * - public folder
-     */
+    '/api/:path*',
     '/((?!_next/static|_next/image|favicon.ico|public/).*)',
   ],
 } 

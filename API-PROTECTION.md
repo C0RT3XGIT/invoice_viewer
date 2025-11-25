@@ -1,180 +1,144 @@
-# API Route Protection Guide
+# Supabase JWT Authentication Guide
 
-This guide explains how to protect your Next.js API routes using the implemented authentication system.
+This guide explains how to use the Supabase JWT authentication system for protecting your Next.js API routes.
 
-## 🔐 Protection Methods
+## 🔐 Authentication Overview
+
+The application uses **Supabase Authentication** with JWT tokens for user management and API protection. This provides:
+
+- User registration and login
+- JWT token-based API authentication
+- Row Level Security (RLS) for data isolation
+- Automatic token refresh
+- Secure session management
+
+## 🛡️ Protection Methods
 
 ### 1. Middleware Protection (Recommended)
 
-The `middleware.ts` file automatically protects all routes listed in `protectedRoutes`. This is the simplest approach.
+The `middleware.ts` file automatically protects all routes listed in `protectedRoutes`:
 
 **Protected Routes:**
 
 - `/api/process-invoice`
 - `/api/invoices`
+- `/invoices` (frontend route)
 
 **Public Routes:**
 
 - `/api/health`
+- `/auth/*`
 
 ### 2. Route-Level Protection
 
 Use the `withAuth` wrapper for individual route protection:
 
 ```typescript
-import { withAuth } from "@/lib/route-protection";
+import { withAuth, AuthenticatedRequest } from "@/lib/route-protection";
 
-async function myHandler(request: Request) {
+async function myHandler(request: AuthenticatedRequest) {
   // Your API logic here
-  return NextResponse.json({ data: "success" });
+  // Access user info via request.user.id and request.user.email
+  return NextResponse.json({ data: "success", userId: request.user?.id });
 }
 
 export const GET = withAuth(myHandler);
 export const POST = withAuth(myHandler);
 ```
 
-### 3. Custom Authentication
+## 🔑 Authentication Flow
 
-Use `withCustomAuth` for custom authentication logic:
+### Frontend Authentication
+
+Users authenticate through the Supabase client:
 
 ```typescript
-import { withCustomAuth } from "@/lib/route-protection";
+import { useAuth } from "@/hooks/use-auth";
 
-function customAuthCheck(request: NextRequest) {
-  // Your custom authentication logic
-  return request.headers.get("x-custom-token") === "valid-token";
+function MyComponent() {
+  const { user, signIn, signUp, signOut } = useAuth();
+
+  // Sign up
+  await signUp("user@example.com", "password");
+
+  // Sign in
+  await signIn("user@example.com", "password");
+
+  // Sign out
+  await signOut();
 }
-
-export const GET = withCustomAuth(customAuthCheck, myHandler);
 ```
 
-## 🔑 Authentication Methods
+### API Authentication
 
-### API Key Authentication
+API requests automatically include JWT tokens:
 
-Send requests with an API key in headers or query parameters:
+```typescript
+import { apiClient } from "@/lib/api-client";
 
-```bash
-# Header method (recommended)
-curl -H "x-api-key: your-secret-api-key" http://localhost:3000/api/invoices
+// GET request with automatic JWT token
+const invoices = await apiClient.get("/invoices");
 
-# Query parameter method
-curl http://localhost:3000/api/invoices?api_key=your-secret-api-key
+// POST request with automatic JWT token
+const result = await apiClient.post("/process-invoice", formData);
 ```
 
-### JWT Token Authentication
+### Manual API Requests
 
-Send requests with a Bearer token:
+For custom fetch requests, include the JWT token:
 
 ```bash
-curl -H "Authorization: Bearer your-jwt-secret" http://localhost:3000/api/invoices
+# Get user session token from Supabase
+curl -H "Authorization: Bearer your-jwt-token" http://localhost:3000/api/invoices
 ```
 
 ## 🌍 Environment Variables
 
-Create a `.env.local` file in your `frontend` directory with these variables:
+Configure your environment with these Supabase variables:
 
 ```bash
-# API Key for server-side authentication (keep this secret)
-API_KEY=your-secret-api-key-here
+# Supabase Configuration
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 
-# JWT Secret for token-based authentication (keep this secret)
-JWT_SECRET=your-jwt-secret-here
-
-# API Key for frontend API client (this will be exposed to the browser)
-NEXT_PUBLIC_API_KEY=your-secret-api-key-here
-
-# Your existing environment variables
-NEXT_PUBLIC_SUPABASE_URL=your-supabase-url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
-NEXT_PUBLIC_API_URL=your-n8n-api-url
+# n8n API URL for invoice processing
+NEXT_PUBLIC_API_URL=your_n8n_webhook_url
 ```
 
-## 📱 Frontend Usage
+## 🗃️ Database Security
 
-### Using the API Client
+### Row Level Security (RLS)
 
-```typescript
-import { invoiceApi } from "@/lib/api-client";
+Enable RLS policies to ensure data isolation:
 
-// Get all invoices (authenticated)
-const invoices = await invoiceApi.getAll();
+```sql
+-- Enable RLS on invoices table
+ALTER TABLE invoices_md ENABLE ROW LEVEL SECURITY;
 
-// Process an invoice (authenticated)
-const formData = new FormData();
-formData.append("data", file);
-const result = await invoiceApi.process(formData);
+-- Policy for authenticated users to see only their invoices
+CREATE POLICY "Users can only see their own invoices" ON invoices_md
+  FOR ALL USING (auth.uid() = user_id);
 
-// Health check (no auth required)
-const health = await invoiceApi.health();
+-- Policy for authenticated users to insert invoices
+CREATE POLICY "Users can insert their own invoices" ON invoices_md
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
 ```
 
-### Using Services with Authentication
+### User Data Association
 
-Your services should use the API client instead of direct fetch calls:
+When creating new invoices, associate them with the authenticated user:
 
 ```typescript
-// ✅ Correct: Use the authenticated API client
-import { apiClient } from "@/lib/api-client";
+async function createInvoice(request: AuthenticatedRequest) {
+  const invoiceData = {
+    // ... other fields
+    user_id: request.user?.id, // Associate with authenticated user
+  };
 
-export async function getAllInvoices() {
-  const response = await apiClient.get("/invoices");
-  return response;
+  const { data, error } = await supabase
+    .from("invoices_md")
+    .insert(invoiceData);
 }
-
-// ❌ Incorrect: Direct fetch calls will fail with 401
-export async function getAllInvoices() {
-  const response = await fetch("/api/invoices"); // This will fail!
-  return response.json();
-}
-```
-
-### Manual Requests
-
-```typescript
-// With API key
-const response = await fetch("/api/invoices", {
-  headers: {
-    "x-api-key": "your-secret-api-key",
-  },
-});
-
-// With JWT token
-const response = await fetch("/api/invoices", {
-  headers: {
-    Authorization: "Bearer your-jwt-secret",
-  },
-});
-```
-
-## 🛡️ Security Best Practices
-
-### 1. Use Strong API Keys
-
-- Generate random, long API keys (32+ characters)
-- Use different keys for different environments
-- Rotate keys regularly
-
-### 2. Environment Variables
-
-- Never hardcode secrets in your code
-- Use different keys for development and production
-- Keep `.env` files out of version control
-
-### 3. HTTPS in Production
-
-- Always use HTTPS in production
-- Configure proper CORS headers
-- Validate all inputs
-
-### 4. Rate Limiting
-
-Use the built-in rate limiting for sensitive endpoints:
-
-```typescript
-import { withRateLimit } from "@/lib/route-protection";
-
-export const POST = withRateLimit(withAuth(myHandler), 10, 60000); // 10 requests per minute
 ```
 
 ## 🔧 Configuration
@@ -200,18 +164,6 @@ const publicRoutes = [
 ];
 ```
 
-### Custom Authentication Logic
-
-Create custom authentication in `lib/auth.ts`:
-
-```typescript
-export function validateCustomAuth(request: NextRequest): boolean {
-  // Your custom authentication logic
-  const customHeader = request.headers.get("x-custom-auth");
-  return customHeader === "valid-value";
-}
-```
-
 ## 🚨 Error Responses
 
 When authentication fails, the API returns:
@@ -219,26 +171,38 @@ When authentication fails, the API returns:
 ```json
 {
   "error": "Unauthorized",
-  "message": "API key or JWT token required"
+  "message": "Authentication required"
 }
 ```
 
 Status code: `401 Unauthorized`
 
-## 📝 Example Implementation
+## 📝 Complete Example
 
 Here's a complete example of a protected API route:
 
 ```typescript
-// app/api/protected-example/route.ts
+// app/api/my-protected-route/route.ts
 import { NextResponse } from "next/server";
-import { withAuth } from "@/lib/route-protection";
+import { withAuth, AuthenticatedRequest } from "@/lib/route-protection";
+import { supabase } from "@/lib/supabase";
 
-async function protectedHandler(request: Request) {
+async function protectedHandler(request: AuthenticatedRequest) {
   try {
-    // Your protected API logic here
-    const data = { message: "This is protected data" };
-    return NextResponse.json(data);
+    // Get user-specific data
+    const { data, error } = await supabase
+      .from("invoices_md")
+      .select("*")
+      .eq("user_id", request.user?.id) // Automatically filtered by user
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    return NextResponse.json({
+      data,
+      user: request.user,
+      message: "Success",
+    });
   } catch (error) {
     return NextResponse.json(
       { error: "Internal server error" },
@@ -253,49 +217,58 @@ export const POST = withAuth(protectedHandler);
 
 ## 🔄 Testing
 
-### Test with curl
+### Frontend Testing
+
+1. Navigate to `/auth/login`
+2. Sign up with email/password
+3. Access protected routes like `/invoices`
+4. Test API calls through the interface
+
+### API Testing with curl
 
 ```bash
-# Should fail (no auth)
-curl http://localhost:3000/api/invoices
+# First, get a JWT token by signing in through the frontend
+# Then use it in your requests:
 
-# Should succeed (with API key)
-curl -H "x-api-key: your-secret-api-key" http://localhost:3000/api/invoices
+curl -H "Authorization: Bearer your-jwt-token" \
+     http://localhost:3000/api/invoices
 
-# Should succeed (with JWT)
-curl -H "Authorization: Bearer your-jwt-secret" http://localhost:3000/api/invoices
+# Should return user's invoices only
 ```
 
-### Test with Postman
+### Test Page
 
-1. Add header: `x-api-key: your-secret-api-key`
-2. Or add header: `Authorization: Bearer your-jwt-secret`
+Visit `/test` for a comprehensive authentication test interface that includes:
 
-### Test with the AuthTest Component
+- User sign in/sign up
+- Protected route testing
+- Public route testing
+- Environment variable validation
 
-Use the `AuthTest` component to verify authentication is working:
+## 🛡️ Security Best Practices
 
-```typescript
-import { AuthTest } from "@/components/auth-test";
+1. **Always use HTTPS in production**
+2. **Enable RLS policies on all user tables**
+3. **Validate user input on both client and server**
+4. **Use environment variables for sensitive configuration**
+5. **Monitor authentication logs and errors**
+6. **Implement rate limiting for sensitive endpoints**
+7. **Keep Supabase client libraries updated**
 
-// Add this to any page to test authentication
-<AuthTest />;
-```
+## 🚀 Migration from API Keys
 
-## 🔧 Troubleshooting
+If migrating from the old API key system:
 
-### Common Issues
+1. ✅ Remove all `x-api-key` headers
+2. ✅ Remove `API_KEY` and `NEXT_PUBLIC_API_KEY` environment variables
+3. ✅ Update API client to use JWT tokens
+4. ✅ Replace authentication middleware
+5. ✅ Update all API routes to use `withAuth`
+6. ✅ Enable RLS policies in database
+7. ✅ Test all authentication flows
 
-1. **401 Unauthorized errors**: Make sure you've set the environment variables correctly
-2. **Internal API calls failing**: Use the `apiClient` instead of direct fetch calls
-3. **FormData issues**: The API client handles FormData automatically
+## 📚 Additional Resources
 
-### Quick Setup Checklist
-
-- [ ] Create `.env.local` file with required variables
-- [ ] Set `NEXT_PUBLIC_API_KEY` for frontend authentication
-- [ ] Set `API_KEY` for server-side authentication
-- [ ] Update services to use `apiClient` instead of direct fetch
-- [ ] Test with the `AuthTest` component
-
-This protection system provides a simple but effective way to secure your API routes while maintaining flexibility for different authentication methods.
+- [Supabase Auth Documentation](https://supabase.com/docs/guides/auth)
+- [Row Level Security Guide](https://supabase.com/docs/guides/auth/row-level-security)
+- [Next.js Middleware Documentation](https://nextjs.org/docs/app/building-your-application/routing/middleware)

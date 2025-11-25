@@ -8,8 +8,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { AlertCircle, File, TestTube } from "lucide-react"
 import type { Invoice } from "@/types/invoice"
 import { Button } from "@/components/ui/button"
+import { ProtectedRoute } from "@/components/auth/protected-route"
 import Link from "next/link"
-export default function InvoicesPage() {
+
+function InvoicesPageContent() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -76,5 +78,13 @@ export default function InvoicesPage() {
       </div>
       <InvoicesList invoices={invoices} />
     </main>
+  )
+}
+
+export default function InvoicesPage() {
+  return (
+    <ProtectedRoute>
+      <InvoicesPageContent />
+    </ProtectedRoute>
   )
 }

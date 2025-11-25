@@ -1,5 +1,5 @@
 import { apiClient } from '@/lib/api-client'
-import type { Invoice } from "@/types/invoice"
+import type { Invoice, InvoiceItem } from "@/types/invoice"
 
 export type InvoiceResponse = {
   items: Array<{
@@ -11,6 +11,12 @@ export type InvoiceResponse = {
     totalWithoutTVA: number
     totalTVA: number
     subTotal: number
+    accounting: {
+      code: string
+      class: string
+      description: string
+      notes: string
+    }
   }>
   totalWithoutTVA: number
   totalTVA: number
@@ -22,7 +28,7 @@ export type InvoiceResponse = {
     corrected: number
     reason: string
   }>
-  busunessContext: string
+  businessContext: string
 }
 
 export async function processInvoiceImage(file: File): Promise<InvoiceResponse> {
